@@ -17,3 +17,7 @@ guardrails:
   maxErrorRate: 0.05
   maxErrorRateRatio: 2
   maxLatencyRatio: 1.5
+
+cleanup:
+  # Demo: a flag that's been fully on for ~15 minutes counts as stale (real teams: days).
+  staleAfterDays: 0.01

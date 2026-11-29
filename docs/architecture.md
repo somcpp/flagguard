@@ -112,6 +112,20 @@ flowchart LR
 - **Stateless in CI.** Runners don't keep `.flagguard/`, so the flag name is stored in the PR
   comment (`<!-- flagguard:flag=… -->`) and rollout state is read live from Flagsmith.
 
+## Cleanup: retiring flags
+
+```
+cleanupStatus(flag)   fully on in every environment for ≥ cleanup.staleAfterDays?
+                      ("since when" = FlagGuard's stage history, else Flagsmith's last_modified)
+findFlagReferences    git grep, skipping docs, lockfiles and flagguard.yml
+removeFlagFromFile    AI rewrite "as if always on", then validated: flag gone, file not gutted,
+                      one self-correction; any failure means no PR at all (never half-removed)
+open_cleanup_pr       automatic: a branch + PR is only a proposal; a human merges
+archive_flag          needs approval: archiving removes a safety net
+```
+
+Archived flags never advance again, and drift reconciliation keeps them archived.
+
 ## How a rollout maps onto Flagsmith
 
 For each feature and environment:
