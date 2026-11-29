@@ -29,6 +29,25 @@ human. A live example is [pull request #1](https://github.com/somcpp/flagguard/p
 
 ![FlagGuard review on a pull request](docs/images/pr-review.jpg)
 
+## Try it in one command
+
+```bash
+npm install
+npm run demo
+```
+
+This builds everything and starts the demo shop (http://localhost:3000), steady checkout traffic, and the
+dashboard with the agent loop (http://localhost:4000), all in one terminal. No account or `.env` is needed:
+without Flagsmith keys it runs **offline**. With `FLAGSMITH_API_KEY`, `FLAGSMITH_PROJECT_ID` and
+`FLAGSMITH_SERVER_KEY` in `.env` it drives **real Flagsmith flags**. Then:
+
+1. Dashboard → **Propose next stage**, then **Approve** (you are the human in the loop)
+2. Shop → **Inject bug into new checkout**
+3. Watch the agent roll the flag back on its own within about 10 seconds
+
+`npm run demo -- --offline` forces offline mode, `--keep` keeps the previous timeline, `--rps <n>` sets the
+traffic rate. Ctrl+C stops everything.
+
 ## The problem
 
 Feature flags are the safest way to ship risky changes, but only if someone does the chores:

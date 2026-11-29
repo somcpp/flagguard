@@ -43,7 +43,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.js"],
+    files: ["**/*.js", "**/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    // Plain Node scripts: Node globals (process, console, fetch) are always there.
+    files: ["scripts/**/*.mjs"],
+    rules: { "no-undef": "off" },
   },
 );
