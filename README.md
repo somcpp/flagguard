@@ -15,6 +15,20 @@ It acts on its own when that makes things _safer_, and asks a human whenever it 
 
 ---
 
+## See it in action
+
+**A bad release, caught and rolled back by the agent on its own.** A bug was injected into the new checkout
+while it was live for 5% of users. The new code's error rate and latency split away from the old code's,
+and about 10 seconds later FlagGuard switched the flag off in Flagsmith and explained why:
+
+![FlagGuard dashboard: rolled back automatically after detecting a regression](docs/images/dashboard-auto-rollback.jpg)
+
+**Every pull request gets a release review.** Rules plus AI score the risk (the AI can raise it, never
+lower it), the flag is created in Flagsmith, and the report says which steps are automatic and which need a
+human. A live example is [pull request #1](https://github.com/somcpp/flagguard/pull/1):
+
+![FlagGuard review on a pull request](docs/images/pr-review.jpg)
+
 ## The problem
 
 Feature flags are the safest way to ship risky changes, but only if someone does the chores:
