@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { parseUnifiedDiff } from "../src/diff/parse.js";
 import { analyzePullRequest, isGenericFlagName, toFlagName } from "../src/guard/guard.js";
-import { GUARD_COMMENT_MARKER, renderGuardComment } from "../src/guard/comment.js";
+import {
+  GUARD_COMMENT_MARKER,
+  renderGuardComment,
+  renderStatusTable,
+} from "../src/guard/comment.js";
 import type { LlmClient, LlmRequest, LlmResponse } from "../src/llm/client.js";
 import { defaultPolicy } from "../src/policy/load.js";
 import { validateSuggestions } from "../src/risk/llm-review.js";
 import { analyzeWithRules } from "../src/risk/rules.js";
+import { newApproval, newRecord, type RolloutRecord } from "../src/rollout/state.js";
 
 const DIFF = `diff --git a/src/checkout/pay.ts b/src/checkout/pay.ts
 index 1111111..2222222 100644
@@ -439,5 +444,46 @@ describe("report honesty", () => {
       "| Open a PR removing the flag once fully rolled out | 🤖 automatic · 🧑 you merge |",
     );
     expect(md).toContain("| Archive the flag in Flagsmith after that | 🧑 needs you |");
+  });
+});
+
+describe("renderStatusTable", () => {
+  const policy = defaultPolicy();
+  const record = (
+    environment: string,
+    percentage: number,
+    extra: Partial<RolloutRecord> = {},
+  ): RolloutRecord => ({
+    ...newRecord("fg_x", environment, new Date(0)),
+    percentage,
+    status: percentage === 0 ? "not_started" : percentage === 100 ? "completed" : "in_progress",
+    ...extra,
+  });
+
+  it("shows the production share of users and the next stage", () => {
+    const md = renderStatusTable(
+      [record("Development", 100), record("Staging", 100), record("Production", 25)],
+      policy,
+    );
+    expect(md).toContain("**Production:** 25% of users get the new code");
+    expect(md).toContain(
+      "| Production (prod) | 🔵 rolling out | 25% | advance to 50% · needs a human (`/flagguard approve`) |",
+    );
+    expect(md).toContain("| Development | 🟢 on | 100% | — |");
+  });
+
+  it("says when production hasn't started, is waiting for approval, or was rolled back", () => {
+    expect(renderStatusTable([record("Production", 0)], policy)).toContain(
+      "| ⚪ not started | 0% | start at 5%",
+    );
+    const pending = record("Production", 5, {
+      pendingApproval: newApproval("advance_rollout", 25, "healthy", new Date(0)),
+    });
+    expect(renderStatusTable([pending], policy)).toContain(
+      "awaiting approval → 25% (`/flagguard approve`)",
+    );
+    const killed = renderStatusTable([record("Production", 0, { status: "killed" })], policy);
+    expect(killed).toContain("🛑 rolled back, so every user is on the old code");
+    expect(killed).toContain("restart at 5%");
   });
 });

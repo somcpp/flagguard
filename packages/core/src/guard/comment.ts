@@ -162,13 +162,56 @@ export function renderCommandReply(
   ].join("\n");
 }
 
+/**
+ * Where a flag stands in every environment, for `/flagguard` replies. Percentages
+ * come from Flagsmith (via the engine), so this is accurate on a fresh CI runner.
+ */
 export function renderStatusTable(records: RolloutRecord[], policy: Policy): string {
   const rows = records.map((r) => {
-    const prod = policy.environments.find((e) => e.name === r.environment)?.production;
-    const pending = r.pendingApproval
-      ? ` (awaiting approval → ${r.pendingApproval.targetPercentage}%)`
-      : "";
-    return `| ${r.environment}${prod ? " (prod)" : ""} | ${stateLabel(r)}${pending} |`;
+    const production =
+      policy.environments.find((e) => e.name === r.environment)?.production ?? false;
+    const name = `${r.environment}${production ? " (prod)" : ""}`;
+    return `| ${name} | ${rolloutState(r, production)} | ${r.percentage}% | ${nextStep(r, policy, production)} |`;
   });
-  return ["| Environment | State |", "| --- | --- |", ...rows].join("\n");
+  const prod = records.find(
+    (r) => policy.environments.find((e) => e.name === r.environment)?.production,
+  );
+  return [
+    ...(prod ? [productionSummary(prod), ""] : []),
+    "| Environment | State | Users on new code | Next step |",
+    "| --- | --- | --- | --- |",
+    ...rows,
+  ].join("\n");
+}
+
+function rolloutState(r: RolloutRecord, production: boolean): string {
+  if (r.status === "archived") return "🗄️ archived";
+  if (r.status === "killed") return "🛑 rolled back";
+  if (r.percentage === 100) return production ? "🟢 fully rolled out" : "🟢 on";
+  if (r.percentage === 0) return production ? "⚪ not started" : "⚪ off";
+  return "🔵 rolling out";
+}
+
+function nextStep(r: RolloutRecord, policy: Policy, production: boolean): string {
+  if (!production) return "—";
+  if (r.status === "archived") return "—";
+  if (r.pendingApproval) {
+    return `awaiting approval → ${r.pendingApproval.targetPercentage}% (\`/flagguard approve\`)`;
+  }
+  if (r.percentage === 100) return "clean up the flag once it has been on for a while";
+  const next = policy.rollout.stages.find((stage) => stage > r.percentage);
+  if (next === undefined) return "—";
+  const verb =
+    r.status === "killed" ? "restart at" : r.percentage === 0 ? "start at" : "advance to";
+  return `${verb} ${next}% · needs a human (\`/flagguard approve\`)`;
+}
+
+function productionSummary(r: RolloutRecord): string {
+  if (r.status === "archived") return "**Production:** the flag is archived.";
+  if (r.status === "killed") {
+    return "**Production:** 🛑 rolled back, so every user is on the old code.";
+  }
+  if (r.percentage === 0) return "**Production:** nobody gets the new code yet.";
+  if (r.percentage === 100) return "**Production:** every user gets the new code.";
+  return `**Production:** ${r.percentage}% of users get the new code, the rest stay on the old code.`;
 }
