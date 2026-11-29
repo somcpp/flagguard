@@ -26,12 +26,12 @@ flags pile up.
 
 ## What FlagGuard does
 
-| Stage          | What happens                                                                                                                                                      | Who decides                     |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| **1. Guard**   | Reads every PR diff, scores risk (payments, auth, migrations…), creates a flag in Flagsmith (on in dev, off in prod) and suggests a patch that wraps the new code | 🤖 Agent                        |
-| **2. Rollout** | Ramps production exposure 5% → 25% → 50% → 100% using Flagsmith percentage-split segments                                                                         | 🧑 **Human approves each step** |
-| **3. Watch**   | Compares error rate and latency of users on the new code vs the old code. On a regression it **kills the flag immediately** and posts an incident report          | 🤖 Agent                        |
-| **4. Cleanup** | Once a flag is at 100% and healthy, opens a PR removing it and archives it in Flagsmith                                                                           | 🤖 opens PR · 🧑 merges         |
+| Stage                      | What happens                                                                                                                                                      | Who decides                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| **1. Guard**               | Reads every PR diff, scores risk (payments, auth, migrations…), creates a flag in Flagsmith (on in dev, off in prod) and suggests a patch that wraps the new code | 🤖 Agent                        |
+| **2. Rollout**             | Ramps production exposure 5% → 25% → 50% → 100% using Flagsmith percentage-split segments                                                                         | 🧑 **Human approves each step** |
+| **3. Watch**               | Compares error rate and latency of users on the new code vs the old code. On a regression it **kills the flag immediately** and posts an incident report          | 🤖 Agent                        |
+| **4. Cleanup** _(planned)_ | Once a flag is at 100% and healthy, open a PR removing it and archive it in Flagsmith                                                                             | 🤖 opens PR · 🧑 merges         |
 
 ### The autonomy principle
 
