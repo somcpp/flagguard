@@ -113,7 +113,7 @@ export function renderGuardComment(options: {
     `| Create flag, enable outside production | ${who("create_flag", false)} |`,
     `| Start / advance production rollout | ${who("start_rollout")} |`,
     `| Kill the flag if the new code regresses | ${who("kill_flag")} |`,
-    `| Remove the flag once fully rolled out | ${who("open_cleanup_pr")} |`,
+    "| Remove the flag once fully rolled out | 🗓️ planned (not automated yet) |",
     "",
     "<details><summary><b>Commands</b> (comment on this PR)</summary>",
     "",

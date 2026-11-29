@@ -429,3 +429,12 @@ describe("self-correction", () => {
     expect(llm.requests).toHaveLength(1);
   });
 });
+
+describe("report honesty", () => {
+  it("does not claim flag cleanup is automated while it is only planned", async () => {
+    const policy = defaultPolicy();
+    const report = await analyzePullRequest({ diff: DIFF, pr: { title: "t" }, policy });
+    const md = renderGuardComment({ report, policy, dryRun: true });
+    expect(md).toMatch(/Remove the flag once fully rolled out \| .*planned/);
+  });
+});
