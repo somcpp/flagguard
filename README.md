@@ -10,12 +10,19 @@ It acts on its own when that makes things _safer_, and asks a human whenever it 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
+[![Demo video](https://img.shields.io/badge/▶_Demo-YouTube-red?logo=youtube)](https://youtu.be/Axa3cjTbVEU)
 
 </div>
 
 ---
 
 ## See it in action
+
+### ▶️ Demo video
+
+[![FlagGuard Agent demo video](https://img.youtube.com/vi/Axa3cjTbVEU/hqdefault.jpg)](https://youtu.be/Axa3cjTbVEU)
+
+<sub>Click to watch on YouTube: a pull request reviewed, a rollout approved by a human, and a bad release rolled back by the agent on its own.</sub>
 
 **A bad release, caught and rolled back by the agent on its own.** A bug was injected into the new checkout
 while it was live for part of the users. The new code's error rate split away from the old code's,
