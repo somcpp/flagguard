@@ -15,6 +15,7 @@ import { Command, Option } from "commander";
 import pc from "picocolors";
 import { type Context, createCliLogger, createContext, type GlobalOptions } from "./context.js";
 import { formatAudit, formatHealth, formatResult, formatStatus } from "./format.js";
+import { formatScan, proposeCleanup, scanFlags } from "./cleanup-commands.js";
 import { startDashboard } from "./dashboard/server.js";
 import { guardLocal, llmFromEnv, runGitHub } from "./guard-commands.js";
 
@@ -529,6 +530,96 @@ export function createProgram(
         process.exitCode = EXIT.error;
       }
     });
+
+  /* --------------------------------- cleanup --------------------------------- */
+
+  const cleanup = program
+    .command("cleanup")
+    .description("remove fully rolled-out flags from the code, then archive them");
+
+  cleanup
+    .command("scan [flags...]")
+    .description("which flags are ready to be removed (default: every flag FlagGuard knows)")
+    .option("--open-prs", "open a cleanup pull request for every flag that is ready")
+    .option("--base <branch>", "base branch for pull requests", "main")
+    .action(
+      run(async (ctx, names: string[], opts: { openPrs?: boolean; base: string }) => {
+        const known =
+          names.length > 0
+            ? names
+            : [...new Set([...(await ctx.audit.list({ limit: 2000 })).map((e) => e.flag)])];
+        const rows = await scanFlags(ctx, known);
+        emit(rows, () => formatScan(rows));
+        if (opts.openPrs) {
+          const llm = llmFromEnv(process.env, ctx.logger);
+          for (const row of rows.filter((r) => r.eligible && r.references > 0)) {
+            const result = await proposeCleanup(
+              ctx,
+              llm,
+              row.flag,
+              { openPr: true, force: false, base: opts.base },
+              io,
+            );
+            io.out(
+              `${result.prUrl ? pc.green("✔") : pc.yellow("!")} ${row.flag}: ${result.message}`,
+            );
+          }
+        }
+        return EXIT.ok;
+      }),
+    );
+
+  cleanup
+    .command("propose <flag>")
+    .description("remove a fully rolled-out flag from the code (dry run unless --open-pr)")
+    .option("--open-pr", "commit the change to a new branch and open a pull request")
+    .option("--force", "skip the 'fully on for N days' check")
+    .option("--base <branch>", "base branch for the pull request", "main")
+    .action(
+      run(async (ctx, name: string, opts: { openPr?: boolean; force?: boolean; base: string }) => {
+        const result = await proposeCleanup(
+          ctx,
+          llmFromEnv(process.env, ctx.logger),
+          name,
+          { openPr: opts.openPr ?? false, force: opts.force ?? false, base: opts.base },
+          io,
+        );
+        emit(
+          {
+            flag: name,
+            eligible: result.status.eligible,
+            reason: result.status.reason,
+            prUrl: result.prUrl ?? null,
+            message: result.message,
+            files: result.removals.map((r) => ({
+              path: r.path,
+              ok: r.ok,
+              reason: r.reason ?? null,
+            })),
+          },
+          () => `
+${result.prUrl ? pc.green(`✔ ${result.message}`) : result.message}${
+            result.prUrl
+              ? pc.dim(`
+   The agent asked to archive ${name} after merge: flagguard approvals`)
+              : ""
+          }`,
+        );
+        return result.prUrl || result.message.startsWith("Dry run") ? EXIT.ok : EXIT.blocked;
+      }),
+    );
+
+  cleanup
+    .command("archive <flag>")
+    .description("archive the flag in Flagsmith once its code is gone (you are the approver)")
+    .addOption(as())
+    .action(
+      run(async (ctx, name: string, opts: { as: string }) => {
+        const result = await ctx.engine.archive(name, human(opts.as));
+        emit(result, () => formatResult(result));
+        return exitFor(result);
+      }),
+    );
 
   /* -------------------------------- dashboard -------------------------------- */
 

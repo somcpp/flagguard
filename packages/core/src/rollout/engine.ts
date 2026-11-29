@@ -40,6 +40,17 @@ export interface EngineResult {
   health?: HealthVerdict;
 }
 
+export interface CleanupStatus {
+  flag: string;
+  /** True when the flag can be removed from the code now. */
+  eligible: boolean;
+  reason: string;
+  archived?: boolean;
+  /** When the flag became fully on (ISO), if known. */
+  fullyOnSince: string | null;
+  ageDays: number | null;
+}
+
 export interface AdvanceOptions {
   /** Skip the minimum stage duration and insufficient-data gates (never the unhealthy gate). */
   force?: boolean;
@@ -173,6 +184,10 @@ export class RolloutEngine {
         record,
         approval: record.pendingApproval,
       };
+    }
+
+    if (record.status === "archived") {
+      return { outcome: "noop", message: `${flag} is archived`, record };
     }
 
     const stages = this.policy.rollout.stages;
@@ -333,6 +348,97 @@ export class RolloutEngine {
     };
   }
 
+  /* ------------------------------------ cleanup ------------------------------------ */
+
+  /**
+   * Is this flag ready to be removed from the code? It must be fully on in every
+   * environment, and have stayed that way for `cleanup.staleAfterDays`. The "since
+   * when" comes from FlagGuard's own history, or from Flagsmith's last-modified
+   * date when this machine has none (e.g. a fresh CI runner).
+   */
+  async cleanupStatus(flag: string): Promise<CleanupStatus> {
+    const records = await this.status(flag);
+    const production = records.find((r) => r.environment === this.defaultEnvironment());
+    const base = { flag, fullyOnSince: null as string | null, ageDays: null as number | null };
+
+    if (!production)
+      return { ...base, eligible: false, reason: "No production environment in the policy" };
+    if (production.status === "archived") {
+      return { ...base, eligible: false, archived: true, reason: `${flag} is already archived` };
+    }
+    const notFull = records.filter((r) => r.percentage < 100);
+    if (notFull.length > 0) {
+      return {
+        ...base,
+        eligible: false,
+        reason: `Not fully rolled out yet (${notFull.map((r) => `${r.environment} ${r.percentage}%`).join(", ")})`,
+      };
+    }
+
+    let since: Date | null = production.stageStartedAt ? new Date(production.stageStartedAt) : null;
+    if (!since) {
+      try {
+        since = await this.backend.lastChangedAt(flag);
+      } catch {
+        since = null;
+      }
+    }
+    if (!since) {
+      return {
+        ...base,
+        eligible: false,
+        reason: "Fully on, but it's unknown since when; use --force to clean up anyway",
+      };
+    }
+
+    const ageDays = (this.clock().getTime() - since.getTime()) / 86_400_000;
+    const required = this.policy.cleanup.staleAfterDays;
+    const fullyOnSince = since.toISOString();
+    const age =
+      ageDays >= 1 ? `${ageDays.toFixed(1)} days` : `${Math.round(ageDays * 24 * 60)} min`;
+    return ageDays >= required
+      ? {
+          flag,
+          fullyOnSince,
+          ageDays,
+          eligible: true,
+          reason: `Fully on everywhere for ${age} (policy: ${required} days)`,
+        }
+      : {
+          flag,
+          fullyOnSince,
+          ageDays,
+          eligible: false,
+          reason: `Fully on for ${age}; cleanup after ${required} days`,
+        };
+  }
+
+  /**
+   * Retire the flag in Flagsmith once its code is gone. Removing a flag removes a
+   * safety net, so the agent only *asks*; a human running this is the approval.
+   */
+  async archive(flag: string, actor: Actor, reason?: string): Promise<EngineResult> {
+    const record = await this.load(flag, this.defaultEnvironment());
+    if (record.status === "archived") {
+      return { outcome: "noop", message: `${flag} is already archived`, record };
+    }
+    return this.propose(record, "archive_flag", record.percentage, actor, {
+      reason: reason ?? `Archive ${flag} in Flagsmith: fully rolled out and removed from the code`,
+      production: true,
+    });
+  }
+
+  /** Record a cleanup-PR decision in the audit log (the PR itself is opened by an adapter). */
+  async recordCleanup(
+    flag: string,
+    outcome: AuditOutcome,
+    reason: string,
+    details: Record<string, unknown> = {},
+  ): Promise<void> {
+    const record = await this.load(flag, this.defaultEnvironment());
+    await this.log(record, "open_cleanup_pr", "agent", outcome, reason, undefined, details);
+  }
+
   /* ----------------------------------- internals ----------------------------------- */
 
   private async propose(
@@ -381,6 +487,8 @@ export class RolloutEngine {
     try {
       if (action === "kill_flag") {
         await this.backend.kill(record.environment, record.flag);
+      } else if (action === "archive_flag") {
+        await this.backend.archiveFlag(record.flag);
       } else {
         await this.backend.setPercentage(record.environment, record.flag, targetPercentage);
       }
@@ -396,11 +504,15 @@ export class RolloutEngine {
     }
 
     const now = this.clock();
-    record.percentage = targetPercentage;
-    record.stageStartedAt = now.toISOString();
     record.pendingApproval = null;
-    record.status =
-      action === "kill_flag" ? "killed" : targetPercentage === 100 ? "completed" : "in_progress";
+    if (action === "archive_flag") {
+      record.status = "archived"; // exposure is unchanged; the flag is retired
+    } else {
+      record.percentage = targetPercentage;
+      record.stageStartedAt = now.toISOString();
+      record.status =
+        action === "kill_flag" ? "killed" : targetPercentage === 100 ? "completed" : "in_progress";
+    }
     await this.save(record);
     await this.log(record, action, actor, "applied", reason, undefined, {
       percentage: targetPercentage,
@@ -473,13 +585,15 @@ export class RolloutEngine {
       // With no history (e.g. a fresh CI runner) the stage start is unknown, not "now".
       record.stageStartedAt = stored ? this.clock().toISOString() : null;
       record.status =
-        live === 0
-          ? record.status === "killed"
-            ? "killed"
-            : "not_started"
-          : live === 100
-            ? "completed"
-            : "in_progress";
+        record.status === "archived"
+          ? "archived"
+          : live === 0
+            ? record.status === "killed"
+              ? "killed"
+              : "not_started"
+            : live === 100
+              ? "completed"
+              : "in_progress";
       await this.save(record);
     }
     return record;

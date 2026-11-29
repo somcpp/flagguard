@@ -46,6 +46,15 @@ export class OfflineShopBackend implements FlagBackend {
     await this.setPercentage(environment, flag, 0);
   }
 
+  /** The demo shop has no flag catalogue to archive from. */
+  archiveFlag(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  lastChangedAt(): Promise<Date | null> {
+    return Promise.resolve(null);
+  }
+
   /** The shop plays the production environment; other environments are simulated in memory. */
   private isShopEnvironment(environment: string): boolean {
     return this.options.productionEnvironments.some(

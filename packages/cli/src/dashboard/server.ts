@@ -161,6 +161,7 @@ export async function startDashboard(
           environments: ctx.loaded.policy.environments,
           stages: ctx.loaded.policy.rollout.stages,
           minStageMinutes: ctx.loaded.policy.rollout.minStageMinutes,
+          cleanupAfterDays: ctx.loaded.policy.cleanup.staleAfterDays,
           guardrails: ctx.loaded.policy.guardrails,
         },
         flags: flags.map((flag) => ({

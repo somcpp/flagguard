@@ -431,10 +431,13 @@ describe("self-correction", () => {
 });
 
 describe("report honesty", () => {
-  it("does not claim flag cleanup is automated while it is only planned", async () => {
+  it("states who opens the cleanup PR and who approves archiving", async () => {
     const policy = defaultPolicy();
     const report = await analyzePullRequest({ diff: DIFF, pr: { title: "t" }, policy });
     const md = renderGuardComment({ report, policy, dryRun: true });
-    expect(md).toMatch(/Remove the flag once fully rolled out \| .*planned/);
+    expect(md).toContain(
+      "| Open a PR removing the flag once fully rolled out | 🤖 automatic · 🧑 you merge |",
+    );
+    expect(md).toContain("| Archive the flag in Flagsmith after that | 🧑 needs you |");
   });
 });

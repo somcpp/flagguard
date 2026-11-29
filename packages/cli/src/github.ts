@@ -195,7 +195,7 @@ export async function readGitHubEvent(env: NodeJS.ProcessEnv = process.env): Pro
   return { name, payload: JSON.parse(await readFile(path, "utf8")) as GitHubEvent["payload"] };
 }
 
-export const COMMANDS = ["status", "approve", "reject", "kill", "help"] as const;
+export const COMMANDS = ["status", "approve", "reject", "kill", "archive", "help"] as const;
 export type SlashCommand = (typeof COMMANDS)[number];
 
 /** Levenshtein distance, for forgiving typos like "/flaggaurd". */

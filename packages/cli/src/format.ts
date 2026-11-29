@@ -48,6 +48,7 @@ const STATUS_STYLE: Record<RolloutRecord["status"], (s: string) => string> = {
   in_progress: pc.cyan,
   completed: pc.green,
   killed: (s) => pc.bold(pc.red(s)),
+  archived: pc.dim,
 };
 
 export function formatStatus(records: RolloutRecord[], production: Set<string>): string {

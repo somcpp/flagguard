@@ -15,6 +15,20 @@ It acts on its own when that makes things _safer_, and asks a human whenever it 
 
 ---
 
+## See it in action
+
+**A bad release, caught and rolled back by the agent on its own.** A bug was injected into the new checkout
+while it was live for 5% of users. The new code's error rate and latency split away from the old code's,
+and about 10 seconds later FlagGuard switched the flag off in Flagsmith and explained why:
+
+![FlagGuard dashboard: rolled back automatically after detecting a regression](docs/images/dashboard-auto-rollback.jpg)
+
+**Every pull request gets a release review.** Rules plus AI score the risk (the AI can raise it, never
+lower it), the flag is created in Flagsmith, and the report says which steps are automatic and which need a
+human. A live example is [pull request #1](https://github.com/somcpp/flagguard/pull/1):
+
+![FlagGuard review on a pull request](docs/images/pr-review.jpg)
+
 ## The problem
 
 Feature flags are the safest way to ship risky changes, but only if someone does the chores:
@@ -26,12 +40,12 @@ flags pile up.
 
 ## What FlagGuard does
 
-| Stage                      | What happens                                                                                                                                                      | Who decides                     |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| **1. Guard**               | Reads every PR diff, scores risk (payments, auth, migrations…), creates a flag in Flagsmith (on in dev, off in prod) and suggests a patch that wraps the new code | 🤖 Agent                        |
-| **2. Rollout**             | Ramps production exposure 5% → 25% → 50% → 100% using Flagsmith percentage-split segments                                                                         | 🧑 **Human approves each step** |
-| **3. Watch**               | Compares error rate and latency of users on the new code vs the old code. On a regression it **kills the flag immediately** and posts an incident report          | 🤖 Agent                        |
-| **4. Cleanup** _(planned)_ | Once a flag is at 100% and healthy, open a PR removing it and archive it in Flagsmith                                                                             | 🤖 opens PR · 🧑 merges         |
+| Stage          | What happens                                                                                                                                                      | Who decides                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| **1. Guard**   | Reads every PR diff, scores risk (payments, auth, migrations…), creates a flag in Flagsmith (on in dev, off in prod) and suggests a patch that wraps the new code | 🤖 Agent                                   |
+| **2. Rollout** | Ramps production exposure 5% → 25% → 50% → 100% using Flagsmith percentage-split segments                                                                         | 🧑 **Human approves each step**            |
+| **3. Watch**   | Compares error rate and latency of users on the new code vs the old code. On a regression it **kills the flag immediately** and posts an incident report          | 🤖 Agent                                   |
+| **4. Cleanup** | Once a flag has been at 100% everywhere long enough, AI removes it from the code in a PR; archiving it in Flagsmith needs approval                                | 🤖 opens PR · 🧑 merges + approves archive |
 
 ### The autonomy principle
 
@@ -64,7 +78,7 @@ FlagGuard is being built in phases during the
 - [x] **Phase 3: Rollout engine.** Staged rollouts with approval gates, cohort-based health guardrails, automatic kill switch, audit log, `flagguard` CLI
 - [x] **Phase 4: Guard.** PR risk analysis (rules + AI), inline code suggestions that wrap the change, GitHub Action, `/flagguard` PR commands
 - [x] **Phase 5: Dashboard.** Local web UI: approvals, rollout stages, new-vs-old health charts, the agent's activity, and the agent loop built in
-- [ ] **Phase 6: Cleanup.** Stale-flag removal PRs
+- [x] **Phase 6: Cleanup.** Finds flags fully on for longer than the policy allows, removes them from the code with AI (validated, self-correcting) in a pull request, then archives them in Flagsmith with human approval
 
 ## Repository layout
 
@@ -133,6 +147,29 @@ Now click **Inject bug into new checkout** at http://localhost:3000. Within one 
 `fg audit fg_new_checkout` shows the full story: who proposed, who approved, and why the agent
 killed it. Drop `--offline` and the exact same commands drive Flagsmith via the Admin API.
 See the [CLI reference](packages/cli).
+
+## Cleanup: no flag left behind
+
+Old flags are tech debt: dead code paths nobody dares to delete. Once a flag has been on for 100% of users
+in every environment for `cleanup.staleAfterDays` (from FlagGuard's history, or Flagsmith's own
+`last_modified` date), FlagGuard removes it:
+
+```bash
+npm run flagguard -- cleanup scan                       # which flags are ready, and where they are used
+npm run flagguard -- cleanup propose fg_dark_mode       # preview the AI's removal as a diff
+npm run flagguard -- cleanup propose fg_dark_mode --open-pr
+```
+
+1. **Finds every reference** with `git grep` (docs, lockfiles and `flagguard.yml` are skipped).
+2. **Rewrites each file as if the flag were always on**: keep the new path, delete the old one and the check.
+   Every rewrite is validated (the flag must be gone, and the file can't be gutted), with one self-correction
+   attempt. If any file fails, nothing is proposed, so the flag is never left half-removed.
+3. **Opens a pull request** on a new branch. That's safe, so it's automatic, and a human reviews and merges.
+4. **Asks to archive the flag in Flagsmith.** Archiving removes a safety net, so it needs a human:
+   `/flagguard archive` on the PR, **Approve archive** in the dashboard, or `flagguard approve <flag>`.
+
+The **FlagGuard cleanup** workflow (`.github/workflows/flagguard-cleanup.yml`, manual by default) runs the same
+thing in CI with `mode: cleanup`.
 
 ## Dashboard
 
