@@ -1,5 +1,5 @@
 # FlagGuard reviewing its own repository (dogfooding). Copy this into your repo and
-# replace `uses: ./` with `uses: somcpp/flagguard@main`.
+# replace `uses: ./` with `uses: somcpp/flagguard@v1`.
 name: FlagGuard
 
 on:

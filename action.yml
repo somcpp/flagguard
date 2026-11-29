@@ -1,4 +1,4 @@
-name: FlagGuard
+name: FlagGuard Agent
 description: AI release reviewer that puts risky pull requests behind Flagsmith flags and runs gated, self-healing rollouts.
 author: FlagGuard contributors
 branding:

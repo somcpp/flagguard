@@ -229,7 +229,7 @@ jobs:
     if: github.event_name == 'pull_request' || (github.event.issue.pull_request && startsWith(github.event.comment.body, '/flag'))
     runs-on: ubuntu-latest
     steps:
-      - uses: somcpp/flagguard@main
+      - uses: somcpp/flagguard@v1
         with:
           flagsmith-api-key: ${{ secrets.FLAGSMITH_API_KEY }} # Organisation API key
           flagsmith-project-id: ${{ secrets.FLAGSMITH_PROJECT_ID }}
