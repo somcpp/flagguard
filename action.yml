@@ -51,6 +51,15 @@ inputs:
   dry-run:
     description: Review and comment, but never change Flagsmith.
     default: "false"
+  mode:
+    description: "review (pull requests and /flagguard comments) or cleanup (open PRs removing fully rolled-out flags)"
+    default: review
+  flags:
+    description: Space-separated flags to check in cleanup mode.
+    required: false
+  base:
+    description: Base branch for cleanup pull requests.
+    default: main
 
 runs:
   using: composite
@@ -82,8 +91,17 @@ runs:
         FLAGGUARD_METRICS_URL: ${{ inputs.metrics-url }}
         FLAGGUARD_POLICY: ${{ inputs.policy }}
         FLAGGUARD_DRY_RUN: ${{ inputs.dry-run }}
+        FLAGGUARD_MODE: ${{ inputs.mode }}
+        FLAGGUARD_FLAGS: ${{ inputs.flags }}
+        FLAGGUARD_BASE: ${{ inputs.base }}
+        GH_TOKEN: ${{ inputs.github-token }}
       run: |
-        args=(github)
+        if [ "$FLAGGUARD_MODE" = "cleanup" ]; then
+          read -r -a flags <<< "$FLAGGUARD_FLAGS"
+          args=(cleanup scan "${flags[@]}" --open-prs --base "$FLAGGUARD_BASE")
+        else
+          args=(github)
+          [ "$FLAGGUARD_DRY_RUN" = "true" ] && args+=(--dry-run)
+        fi
         [ -n "$FLAGGUARD_POLICY" ] && args=(--policy "$FLAGGUARD_POLICY" "${args[@]}")
-        [ "$FLAGGUARD_DRY_RUN" = "true" ] && args+=(--dry-run)
         node "${{ github.action_path }}/packages/cli/dist/bin.js" "${args[@]}"

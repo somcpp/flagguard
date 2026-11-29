@@ -771,6 +771,8 @@
       };
       function statusOf(record) {
         if (!record) return { label: "Unknown", icon: ICONS.circle, color: "var(--ink-3)" };
+        if (record.status === "archived")
+          return { label: "Archived", icon: ICONS.check, color: "var(--ink-3)" };
         // What a human must act on comes first.
         if (record.pendingApproval)
           return { label: "Needs approval", icon: ICONS.clock, color: "var(--warning)" };
@@ -787,6 +789,19 @@
         return h("span", { class: "status" }, icon(st.icon, st.color, 12), st.label);
       };
       const pct = (r, digits = 1) => `${(r * 100).toFixed(digits)}%`;
+      /** When a fully-on flag is due for removal from the code. */
+      function cleanupText(rec, afterDays, flag) {
+        if (!rec?.stageStartedAt) return "once it has been fully on long enough";
+        const dueAt = Date.parse(rec.stageStartedAt) + afterDays * 86_400_000;
+        const left = dueAt - Date.now();
+        if (left <= 0) return `ready · flagguard cleanup propose ${flag} --open-pr`;
+        const hours = left / 3_600_000;
+        return hours >= 24
+          ? `in ${Math.ceil(hours / 24)} days`
+          : hours >= 1
+            ? `in ${Math.ceil(hours)} h`
+            : `in ${Math.ceil(left / 60_000)} min`;
+      }
       const ms = (v) => `${Math.round(v)} ms`;
       const ago = (iso) => {
         const sec = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
@@ -1351,7 +1366,9 @@
                 h(
                   "button",
                   { class: "btn primary", type: "button", onclick: () => act("approve") },
-                  `Approve ${pa.targetPercentage}%`,
+                  pa.action === "archive_flag"
+                    ? "Approve archive"
+                    : `Approve ${pa.targetPercentage}%`,
                 ),
               ),
             ),
@@ -1435,6 +1452,14 @@
                   `errors > ${pct(g.maxErrorRate, 0)} or ${g.maxErrorRateRatio}× old, p95 > ${g.maxLatencyRatio}× old`,
                 ),
               ),
+              current === 100 && rec?.status !== "archived"
+                ? h(
+                    "span",
+                    {},
+                    "Cleanup ",
+                    h("b", {}, cleanupText(rec, st.policy.cleanupAfterDays, d.flag)),
+                  )
+                : null,
             ),
             h(
               "table",

@@ -295,7 +295,16 @@ async function onComment(
     );
   }
 
-  const flag = findFlagInComments(await github.listIssueComments(issue.number));
+  // Review PRs carry the flag in FlagGuard's comment; cleanup PRs carry it in the PR body.
+  const flag =
+    findFlagInComments(await github.listIssueComments(issue.number)) ??
+    findFlagInComments([
+      {
+        id: 0,
+        body: (await github.getPull(issue.number)).body ?? "",
+        user: { login: "", type: "" },
+      },
+    ]);
   if (!flag)
     return reply(
       "No flag on this PR",
@@ -304,7 +313,7 @@ async function onComment(
   if (parsed.command === "help") {
     return reply(
       "Commands",
-      "`/flagguard status` · `/flagguard approve` · `/flagguard reject [reason]` · `/flagguard kill [reason]`",
+      "`/flagguard status` · `/flagguard approve` · `/flagguard reject [reason]` · `/flagguard kill [reason]` · `/flagguard archive`",
     );
   }
   if (!ctx)
@@ -339,6 +348,17 @@ async function onComment(
       return reply(
         "Noted",
         `@${comment.user.login} declined the next stage${parsed.args ? `: ${parsed.args}` : ""}. Nothing changed in Flagsmith.`,
+      );
+    }
+    case "archive": {
+      // Archiving removes a safety net; a trusted human commanding it is the approval.
+      const result = await ctx.engine.archive(flag, actor);
+      await github.react(comment.id, result.outcome === "applied" ? "+1" : "-1");
+      return reply(
+        result.outcome === "applied"
+          ? `🗄️ \`${flag}\` is archived in Flagsmith`
+          : `⛔ ${result.outcome.replace("_", " ")}`,
+        `${result.message}\n\n${renderStatusTable(await ctx.engine.status(flag), policy)}`,
       );
     }
     case "kill": {

@@ -1,0 +1,30 @@
+# Opens pull requests that remove fully rolled-out flags from the code.
+# Manual by default; add a schedule (e.g. weekly) once you trust it:
+#   schedule: [{ cron: "0 6 * * 1" }]
+name: FlagGuard cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      flags:
+        description: Space-separated flags to check (e.g. "fg_new_checkout fg_dark_mode")
+        required: true
+
+permissions:
+  contents: write # push the cleanup branch
+  pull-requests: write # open the pull request
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          mode: cleanup
+          flags: ${{ inputs.flags }}
+          flagsmith-api-key: ${{ secrets.FLAGSMITH_API_KEY }}
+          flagsmith-project-id: ${{ secrets.FLAGSMITH_PROJECT_ID }}
+          groq-api-keys: ${{ secrets.GROQ_API_KEYS }}
+          gemini-api-keys: ${{ secrets.GEMINI_API_KEYS }}
+          policy: examples/shop/flagguard.yml
