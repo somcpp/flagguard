@@ -77,19 +77,51 @@ export async function startDashboard(
     return run;
   }
 
-  async function refresh(force = false): Promise<void> {
-    if (!force && Date.now() - cache.refreshedAt < refreshEvery) return;
+  /** Re-read live state; concurrent callers share one in-flight refresh. */
+  let refreshing: Promise<void> | null = null;
+  function refresh(force = false): Promise<void> {
+    if (!force && Date.now() - cache.refreshedAt < refreshEvery) return Promise.resolve();
+    refreshing ??= reload().finally(() => {
+      refreshing = null;
+    });
+    return refreshing;
+  }
+
+  /** Bumped whenever an action or the watcher writes, so a slower read can't overwrite it. */
+  let version = 0;
+
+  async function reload(): Promise<void> {
+    const started = version;
     const flags = await knownFlags();
+    // Read-only, so no lock: a slow Flagsmith round trip must not make clicks wait.
+    const settled = await Promise.allSettled(flags.map((flag) => engine.peek(flag)));
     const records: RolloutRecord[] = [];
-    for (const flag of flags) {
-      try {
-        records.push(...(await exclusive(() => engine.status(flag))));
-      } catch (error) {
-        logger.warn("could not refresh flag", { flag, error: (error as Error).message });
+    settled.forEach((result, i) => {
+      if (result.status === "fulfilled") records.push(...result.value);
+      else {
+        logger.warn("could not refresh flag", {
+          flag: flags[i],
+          error: (result.reason as Error).message,
+        });
       }
-    }
+    });
+    if (version !== started) return; // something changed while reading; next refresh catches up
     cache.records = records;
     cache.refreshedAt = Date.now();
+  }
+
+  /**
+   * An action already returns the record it just wrote, so put that in the cache
+   * instead of re-reading every environment from Flagsmith (each Admin API call can
+   * take a second or more). The periodic refresh still reconciles everything else.
+   */
+  function remember(record: RolloutRecord): void {
+    version++;
+    const index = cache.records.findIndex(
+      (r) => r.flag === record.flag && r.environment === record.environment,
+    );
+    if (index === -1) cache.records.push(record);
+    else cache.records[index] = record;
   }
 
   let ticking = false;
@@ -119,7 +151,7 @@ export async function startDashboard(
         const record = cache.records.find((r) => r.flag === flag && r.environment === production);
         if (options.watch && record && record.percentage > 0) {
           const result = await exclusive(() => engine.checkHealth(flag, production));
-          if (result.action !== "none") await refresh(true);
+          if (result.action !== "none") remember(result.record);
         }
       }
     } catch (error) {
@@ -148,7 +180,8 @@ export async function startDashboard(
     }
 
     if (req.method === "GET" && url.pathname === "/api/state") {
-      await refresh();
+      // Serve what we have; a slow Flagsmith round trip must not hold up the page.
+      void refresh();
       const flags = await knownFlags();
       const events = await audit.list({ limit: 1000 });
       return json(res, 200, {
@@ -221,7 +254,7 @@ export async function startDashboard(
                   ? engine.advance(flag, environment, "agent")
                   : engine.kill(flag, environment, actor, reason ?? "Kill switch from dashboard"),
         );
-        await refresh(true);
+        remember(result.record);
         return json(res, 200, { outcome: result.outcome, message: result.message });
       } catch (error) {
         return json(res, 500, { error: (error as Error).message });

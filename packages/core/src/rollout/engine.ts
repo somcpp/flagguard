@@ -109,6 +109,16 @@ export class RolloutEngine {
     return Promise.all(this.policy.environments.map((env) => this.load(flag, env.name)));
   }
 
+  /**
+   * Like {@link status}, but never writes state: safe to run alongside actions
+   * (e.g. a dashboard's background refresh) without holding their lock.
+   */
+  async peek(flag: string): Promise<RolloutRecord[]> {
+    return Promise.all(
+      this.policy.environments.map((env) => this.load(flag, env.name, { persist: false })),
+    );
+  }
+
   async pendingApprovals(): Promise<RolloutRecord[]> {
     return (await this.state.list()).filter((r) => r.pendingApproval !== null);
   }
@@ -561,7 +571,11 @@ export class RolloutEngine {
   }
 
   /** Load bookkeeping and reconcile it with what the flag system actually serves. */
-  private async load(flag: string, environment: string): Promise<RolloutRecord> {
+  private async load(
+    flag: string,
+    environment: string,
+    { persist = true }: { persist?: boolean } = {},
+  ): Promise<RolloutRecord> {
     const stored = await this.state.get(flag, environment);
     const record = stored ?? newRecord(flag, environment, this.clock());
     let live: number;
@@ -573,7 +587,7 @@ export class RolloutEngine {
     if (live !== record.percentage) {
       // Someone changed it outside FlagGuard (e.g. in the Flagsmith dashboard): trust Flagsmith.
       // With no stored state (a fresh CI runner) there is nothing to drift from, so stay quiet.
-      if (stored) {
+      if (stored && persist) {
         this.logger.warn("rollout drifted from FlagGuard state", {
           flag,
           environment,
@@ -594,7 +608,7 @@ export class RolloutEngine {
             : live === 100
               ? "completed"
               : "in_progress";
-      await this.save(record);
+      if (persist) await this.save(record);
     }
     return record;
   }

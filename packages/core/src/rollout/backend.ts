@@ -26,6 +26,7 @@ export class FlagsmithBackend implements FlagBackend {
   readonly kind = "flagsmith";
   private environments: Promise<Environment[]> | null = null;
   private readonly features = new Map<string, Feature>();
+  private readonly featureLookups = new Map<string, Promise<Feature | null>>();
 
   constructor(
     private readonly client: FlagsmithClient,
@@ -81,7 +82,15 @@ export class FlagsmithBackend implements FlagBackend {
   private async feature(name: string): Promise<Feature> {
     const cached = this.features.get(name);
     if (cached) return cached;
-    const feature = await this.client.findFeatureByName(this.projectId, name);
+    // Environments are read in parallel; share one lookup instead of one per environment.
+    let lookup = this.featureLookups.get(name);
+    if (!lookup) {
+      lookup = this.client.findFeatureByName(this.projectId, name).finally(() => {
+        this.featureLookups.delete(name);
+      });
+      this.featureLookups.set(name, lookup);
+    }
+    const feature = await lookup;
     if (!feature) throw new NotFoundError(`Flag "${name}" does not exist in Flagsmith yet`);
     this.features.set(name, feature);
     return feature;

@@ -413,6 +413,10 @@
         cursor: not-allowed;
         box-shadow: none;
       }
+      .btn[aria-busy="true"] {
+        opacity: 0.85;
+        cursor: progress;
+      }
       .btn-row {
         display: flex;
         gap: 8px;
@@ -1045,6 +1049,12 @@
         if (ui.busy) return;
         ui.busy = true;
         document.querySelectorAll("main .btn").forEach((b) => (b.disabled = true));
+        // Instant feedback: Flagsmith's API can take a second or two to answer.
+        const clicked = document.activeElement;
+        if (clicked?.classList?.contains("btn")) {
+          clicked.setAttribute("aria-busy", "true");
+          clicked.textContent = "Working…";
+        }
         try {
           const result = await api(`/api/flags/${encodeURIComponent(ui.selected)}/actions`, {
             method: "POST",

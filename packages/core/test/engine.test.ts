@@ -55,10 +55,11 @@ function setup(policyInput: Partial<PolicyInput> = {}) {
   const backend = new MemoryFlagBackend();
   const audit = new MemoryAuditLog();
   const metrics = new FakeMetrics();
+  const state = new MemoryStateStore();
   const engine = new RolloutEngine({
     policy: parsePolicy({ version: 1, rollout: { minStageMinutes: 10 }, ...policyInput }),
     backend,
-    state: new MemoryStateStore(),
+    state,
     audit,
     metrics,
     clock: () => now,
@@ -66,7 +67,7 @@ function setup(policyInput: Partial<PolicyInput> = {}) {
   const advanceClock = (minutes: number) => {
     now = new Date(now.getTime() + minutes * 60_000);
   };
-  return { engine, backend, audit, metrics, advanceClock };
+  return { engine, backend, audit, metrics, state, advanceClock };
 }
 
 describe("RolloutEngine: creating flags", () => {
@@ -271,6 +272,15 @@ describe("RolloutEngine: drift and environments", () => {
     await backend.setPercentage(PROD, FLAG, 50);
     const prod = (await engine.status(FLAG)).find((r) => r.environment === PROD);
     expect(prod).toMatchObject({ percentage: 50, status: "in_progress" });
+  });
+
+  it("peek shows live percentages without writing state", async () => {
+    const { engine, backend, state } = setup();
+    await engine.createFlag(FLAG, "x");
+    await backend.setPercentage(PROD, FLAG, 25);
+    const prod = (await engine.peek(FLAG)).find((r) => r.environment === PROD);
+    expect(prod).toMatchObject({ percentage: 25, status: "in_progress" });
+    expect((await state.get(FLAG, PROD))?.percentage ?? 0).toBe(0);
   });
 
   it("rejects environments that are not in the policy", async () => {
