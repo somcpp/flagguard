@@ -18,7 +18,7 @@ It acts on its own when that makes things _safer_, and asks a human whenever it 
 ## See it in action
 
 **A bad release, caught and rolled back by the agent on its own.** A bug was injected into the new checkout
-while it was live for 5% of users. The new code's error rate and latency split away from the old code's,
+while it was live for part of the users. The new code's error rate split away from the old code's,
 and about 10 seconds later FlagGuard switched the flag off in Flagsmith and explained why:
 
 ![FlagGuard dashboard: rolled back automatically after detecting a regression](docs/images/dashboard-auto-rollback.jpg)
