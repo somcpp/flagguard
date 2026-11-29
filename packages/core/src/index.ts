@@ -24,6 +24,7 @@ export * from "./llm/keyhopper.js";
 export * from "./llm/factory.js";
 export * from "./guard/guard.js";
 export * from "./guard/comment.js";
+export * from "./cleanup/code.js";
 
 import { type Env } from "./config/env.js";
 import { FlagsmithClient } from "./flagsmith/client.js";

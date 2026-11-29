@@ -4,7 +4,7 @@ import path from "node:path";
 import type { HealthStatus } from "../guardrails/health.js";
 import type { AgentAction } from "../policy/schema.js";
 
-export type RolloutStatus = "not_started" | "in_progress" | "completed" | "killed";
+export type RolloutStatus = "not_started" | "in_progress" | "completed" | "killed" | "archived";
 
 export interface PendingApproval {
   id: string;

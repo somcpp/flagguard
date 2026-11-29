@@ -221,8 +221,11 @@ const FlagsSchema = z
 
 const CleanupSchema = z
   .object({
-    /** A flag fully rolled out and healthy for this long is proposed for removal. */
-    staleAfterDays: z.number().int().min(1).default(7),
+    /**
+     * A flag fully rolled out for this long is proposed for removal. Fractions are
+     * allowed (0.01 ≈ 15 minutes) so demos and fast-moving teams can use short windows.
+     */
+    staleAfterDays: z.number().min(0).default(7),
   })
   .strict();
 

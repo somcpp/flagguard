@@ -15,6 +15,10 @@ export interface FlagBackend {
   setPercentage(environment: string, flag: string, percentage: number): Promise<number>;
   /** Turn the flag fully off in the environment, including any overrides. */
   kill(environment: string, flag: string): Promise<void>;
+  /** Archive the flag once its code is gone (it stops being served and editable). */
+  archiveFlag(flag: string): Promise<void>;
+  /** When the flag's state last changed in any environment, if the system knows. */
+  lastChangedAt(flag: string): Promise<Date | null>;
 }
 
 /** {@link FlagBackend} on top of the Flagsmith Admin API. */
@@ -50,6 +54,18 @@ export class FlagsmithBackend implements FlagBackend {
     await this.flags.kill(env, feature.id);
   }
 
+  async archiveFlag(flag: string): Promise<void> {
+    const feature = await this.feature(flag);
+    await this.client.updateFeature(this.projectId, feature.id, { is_archived: true });
+  }
+
+  async lastChangedAt(flag: string): Promise<Date | null> {
+    // Always re-read: the cached feature may predate the last change.
+    const feature = await this.client.findFeatureByName(this.projectId, flag);
+    const value = feature?.last_modified_in_any_environment;
+    return value ? new Date(value) : null;
+  }
+
   private async environment(name: string): Promise<Environment> {
     this.environments ??= this.client.listEnvironments(this.projectId);
     const environments = await this.environments;
@@ -77,6 +93,8 @@ export class MemoryFlagBackend implements FlagBackend {
   readonly kind = "memory";
   readonly flags = new Set<string>();
   readonly percentages = new Map<string, number>();
+  readonly archived = new Set<string>();
+  readonly changedAt = new Map<string, Date>();
   readonly calls: string[] = [];
 
   ensureFlag(flag: string): Promise<{ created: boolean }> {
@@ -100,5 +118,15 @@ export class MemoryFlagBackend implements FlagBackend {
     this.percentages.set(`${environment}/${flag}`, 0);
     this.calls.push(`kill ${environment}/${flag}`);
     return Promise.resolve();
+  }
+
+  archiveFlag(flag: string): Promise<void> {
+    this.archived.add(flag);
+    this.calls.push(`archive ${flag}`);
+    return Promise.resolve();
+  }
+
+  lastChangedAt(flag: string): Promise<Date | null> {
+    return Promise.resolve(this.changedAt.get(flag) ?? null);
   }
 }

@@ -40,6 +40,8 @@ export interface Feature {
   project: number;
   tags: number[];
   created_date: string;
+  /** When any environment's state for this flag last changed (ISO). */
+  last_modified_in_any_environment?: string | null;
 }
 
 export interface CreateFeatureRequest {
